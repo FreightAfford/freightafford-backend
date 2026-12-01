@@ -9,6 +9,7 @@ import User from "../models/user.model.js";
 import {
   passwordResetEmail,
   resendOTPEmail,
+  sendNewCustomerEmail,
   sendOTPEmail,
 } from "../services/auth-email.service.js";
 import ApiFeatures from "../utils/api-features.js";
@@ -39,6 +40,7 @@ export const register = async (
     accountType,
     phoneNumber,
     companyName,
+    companyAddress,
   } = req.body;
 
   if (!acceptTerms || !acceptedFreightRules)
@@ -77,6 +79,8 @@ export const register = async (
     ...(normalizedPhone && { phoneNumber: normalizedPhone }),
     ...(typeof companyName === "string" &&
       companyName.trim() && { companyName: companyName.trim() }),
+    ...(typeof companyAddress === "string" &&
+      companyAddress.trim() && { companyAddress: companyAddress.trim() }),
   });
 
   const { error } = await sendOTPEmail(email, fullname, otp, expiryMinutes);
@@ -138,6 +142,26 @@ export const verifyOTP = async (
   user.otpAttempts = 0;
 
   await user.save();
+
+  // Tell the admins about the new customer. A failed email mustn't block
+  // the customer's verification, so it's only logged.
+  if (user.role === "customer")
+    sendNewCustomerEmail({
+      id: user._id.toString(),
+      fullname: user.fullname,
+      email: user.email,
+      accountType: user.accountType,
+      companyName: user.companyName,
+      companyAddress: user.companyAddress,
+      phoneNumber: user.phoneNumber,
+    })
+      .then(({ error }) => {
+        if (error)
+          console.error("[auth-email] new customer email failed", error);
+      })
+      .catch((err) =>
+        console.error("[auth-email] new customer email failed", err),
+      );
 
   res
     .status(200)

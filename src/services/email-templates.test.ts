@@ -8,7 +8,7 @@ import { Ticket } from "../models/ticket.model.js";
 import User from "../models/user.model.js";
 import { extractTicketId } from "../utils/extract-ticket-id.js";
 import { assignCso } from "./assign-cso.service.js";
-import { passwordResetEmail, resendOTPEmail, sendOTPEmail } from "./auth-email.service.js";
+import { passwordResetEmail, resendOTPEmail, sendNewCustomerEmail, sendOTPEmail } from "./auth-email.service.js";
 import {
   sendBillOfLadingNotification,
   sendBookingScheduleNotification,
@@ -141,6 +141,21 @@ describe("auth emails", () => {
     await passwordResetEmail("a@b.com", "chinedu", link, 15);
     assertClean(last());
     assert.equal(last().html.split(link).length - 1, 3, "button href, fallback href and fallback text");
+  });
+
+  it("new customer alert goes to the admins with the sign-up details", async () => {
+    await sendNewCustomerEmail({ id: "c1", fullname: "chinedu eze", email: "c@d.com", accountType: "exporter", companyName: "agro <b>exports</b>", companyAddress: "12 marina road, apapa, lagos", phoneNumber: "+2349165812629" });
+    assertClean(last());
+    assert.equal(last().to, "ada@freightafford.com");
+    assert.deepEqual(last().bcc, ["bola@freightafford.com"]);
+    assert.ok(last().html.includes("Agro &lt;b&gt;exports&lt;/"), "company name is escaped");
+    assert.ok(last().html.includes("12 Marina Road, Apapa, Lagos"));
+    assert.ok(last().html.includes("Exporter"));
+    assert.ok(last().html.includes("/app/admin/users/c1"));
+    // Older sign-ups have no company, address or phone.
+    await sendNewCustomerEmail({ id: "c2", fullname: "bola ade", email: "b@d.com" });
+    assertClean(last());
+    assert.equal(last().subject, "New customer: Bola Ade");
   });
 
   it("escapes a name with HTML in it", async () => {

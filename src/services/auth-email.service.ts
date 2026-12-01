@@ -1,7 +1,11 @@
+import envConfig from "../configurations/env.configuration.js";
+import User from "../models/user.model.js";
 import {
   FROM,
   button,
+  details,
   emailLayout,
+  escapeHtml,
   firstName,
   firstNameText,
   gap,
@@ -9,7 +13,9 @@ import {
   otpCode,
   paragraph,
   smallPrint,
+  titleCase,
 } from "../templates/email/layout.js";
+import { formatPhoneNumber } from "../utils/phone-format.js";
 import { resend } from "./email.service.js";
 
 const otpEmail = (fullname: string, otp: string, expiry: number, isResend: boolean) =>
@@ -78,6 +84,52 @@ export const passwordResetEmail = async (
         linkFallback(resetLink) +
         gap(18) +
         smallPrint("If you didn't ask for this, ignore this email. Your password won't change."),
+    }),
+  });
+};
+
+/** To every active admin, once a new customer has verified their email. */
+export const sendNewCustomerEmail = async (customer: {
+  id: string;
+  fullname: string;
+  email: string;
+  accountType?: string;
+  companyName?: string;
+  companyAddress?: string;
+  phoneNumber?: string;
+}) => {
+  const admins = await User.find({ role: "admin", status: "active" }, { email: 1 }).lean();
+  const recipients = admins.map((admin) => admin.email).filter(Boolean);
+  if (recipients.length === 0) {
+    console.warn("[auth-email] no admin users to notify of a new customer");
+    return { error: null };
+  }
+
+  const name = titleCase(customer.fullname);
+  const company = customer.companyName ? titleCase(customer.companyName) : "";
+  const accountType = customer.accountType === "exporter" ? "Exporter" : "Export agent";
+  const app = envConfig.CLIENT_URL ?? "https://freightafford.com";
+
+  return resend.emails.send({
+    from: FROM(),
+    // The rest are bcc'd, so the team's addresses aren't all shown.
+    to: recipients[0]!,
+    ...(recipients.length > 1 && { bcc: recipients.slice(1) }),
+    subject: `New customer: ${company || name}`,
+    html: emailLayout({
+      preheader: `${name} · ${accountType}`,
+      status: ["New customer", "blue"],
+      heading: "A new customer has signed up",
+      body:
+        details([
+          ["Name", escapeHtml(name)],
+          ["Email", escapeHtml(customer.email)],
+          customer.phoneNumber && ["Phone", escapeHtml(formatPhoneNumber(customer.phoneNumber))],
+          ["Account type", accountType],
+          company && ["Company", escapeHtml(company)],
+          customer.companyAddress && ["Address", escapeHtml(titleCase(customer.companyAddress))],
+        ]) +
+        button("View customer", `${app}/app/admin/users/${encodeURIComponent(customer.id)}`),
     }),
   });
 };
