@@ -5,7 +5,7 @@ import Booking from "../models/booking.model.js";
 import FreightRequest from "../models/freight.model.js";
 import Invoice from "../models/invoice.model.js";
 import User from "../models/user.model.js";
-import { passwordResetEmail, resendOTPEmail, sendOTPEmail, } from "../services/auth-email.service.js";
+import { passwordResetEmail, resendOTPEmail, sendNewCustomerEmail, sendOTPEmail, } from "../services/auth-email.service.js";
 import ApiFeatures from "../utils/api-features.js";
 import { CUSTOMER_TIERS } from "../utils/interface.js";
 import { generateJWT } from "../utils/jwt.js";
@@ -16,7 +16,7 @@ import { allowedUserFilters } from "../utils/whitelists.js";
 const MAX_OTP_ATTEMPTS = 5;
 const MAX_RESEND_LIMIT = 3;
 export const register = async (req, res, next) => {
-    const { fullname, email, password, acceptTerms, acceptedFreightRules, accountType, phoneNumber, companyName, } = req.body;
+    const { fullname, email, password, acceptTerms, acceptedFreightRules, accountType, phoneNumber, companyName, companyAddress, } = req.body;
     if (!acceptTerms || !acceptedFreightRules)
         return next(new AppError("Agreements must be accepted.", 400));
     // Sent by the current sign-up form; optional so older clients still work.
@@ -47,6 +47,8 @@ export const register = async (req, res, next) => {
         ...(normalizedPhone && { phoneNumber: normalizedPhone }),
         ...(typeof companyName === "string" &&
             companyName.trim() && { companyName: companyName.trim() }),
+        ...(typeof companyAddress === "string" &&
+            companyAddress.trim() && { companyAddress: companyAddress.trim() }),
     });
     const { error } = await sendOTPEmail(email, fullname, otp, expiryMinutes);
     if (error)
@@ -81,6 +83,23 @@ export const verifyOTP = async (req, res, next) => {
     user.otpExpiry = undefined;
     user.otpAttempts = 0;
     await user.save();
+    // Tell the admins about the new customer. A failed email mustn't block
+    // the customer's verification, so it's only logged.
+    if (user.role === "customer")
+        sendNewCustomerEmail({
+            id: user._id.toString(),
+            fullname: user.fullname,
+            email: user.email,
+            accountType: user.accountType,
+            companyName: user.companyName,
+            companyAddress: user.companyAddress,
+            phoneNumber: user.phoneNumber,
+        })
+            .then(({ error }) => {
+            if (error)
+                console.error("[auth-email] new customer email failed", error);
+        })
+            .catch((err) => console.error("[auth-email] new customer email failed", err));
     res
         .status(200)
         .json({ status: "success", message: "Email verified successfully." });

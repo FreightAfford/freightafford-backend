@@ -8,6 +8,8 @@ export const registerSchema = z.object({
     accountType: z.enum(["export_agent", "exporter"]).optional(),
     phoneNumber: z.string().trim().optional(),
     companyName: z.string().trim().min(2).max(160).optional(),
+    // Required by the current sign-up form; optional so older clients still work.
+    companyAddress: z.string().trim().min(5).max(300).optional(),
 });
 export const verifyOtpSchema = z.object({
     email: z.email(),
