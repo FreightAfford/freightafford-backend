@@ -4,7 +4,9 @@ export const registerSchema = z.object({
     email: z.email(),
     password: z.string().min(8),
     acceptTerms: z.literal(true),
-    acceptedFreightRules: z.literal(true),
+    acceptPrivacyPolicy: z.literal(true).optional(),
+    // Older clients sent this instead of acceptPrivacyPolicy.
+    acceptedFreightRules: z.literal(true).optional(),
     accountType: z.enum(["export_agent", "exporter"]).optional(),
     phoneNumber: z.string().trim().optional(),
     companyName: z.string().trim().min(2).max(160).optional(),

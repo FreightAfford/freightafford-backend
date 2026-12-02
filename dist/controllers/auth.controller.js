@@ -16,8 +16,9 @@ import { allowedUserFilters } from "../utils/whitelists.js";
 const MAX_OTP_ATTEMPTS = 5;
 const MAX_RESEND_LIMIT = 3;
 export const register = async (req, res, next) => {
-    const { fullname, email, password, acceptTerms, acceptedFreightRules, accountType, phoneNumber, companyName, companyAddress, } = req.body;
-    if (!acceptTerms || !acceptedFreightRules)
+    const { fullname, email, password, acceptTerms, acceptPrivacyPolicy, acceptedFreightRules, accountType, phoneNumber, companyName, companyAddress, } = req.body;
+    // acceptedFreightRules is what older clients sent for the second agreement.
+    if (!acceptTerms || !(acceptPrivacyPolicy || acceptedFreightRules))
         return next(new AppError("Agreements must be accepted.", 400));
     // Sent by the current sign-up form; optional so older clients still work.
     if (accountType && !["export_agent", "exporter"].includes(accountType))
@@ -42,7 +43,7 @@ export const register = async (req, res, next) => {
         otp: hashedOtp,
         otpExpiry,
         acceptedTermsAt: new Date(),
-        acceptedFreightRulesAt: new Date(),
+        acceptedPrivacyPolicyAt: new Date(),
         ...(accountType && { accountType }),
         ...(normalizedPhone && { phoneNumber: normalizedPhone }),
         ...(typeof companyName === "string" &&

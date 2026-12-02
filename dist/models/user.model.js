@@ -31,7 +31,9 @@ const userSchema = new Schema({
     otpAttempts: { type: Number, default: 0, select: false },
     otpResendCount: { type: Number, default: 0, select: false },
     acceptedTermsAt: { type: Date },
-    acceptedFreightRulesAt: { type: Date },
+    // Accounts created before Dec 2026 have acceptedFreightRulesAt instead;
+    // the Freight Rules are now part of the Terms.
+    acceptedPrivacyPolicyAt: { type: Date },
     passwordResetToken: { type: String, select: false },
     passwordResetExpiry: { type: Date, select: false },
     companyName: { type: String, lowercase: true, trim: true },
