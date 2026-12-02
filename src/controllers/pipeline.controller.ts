@@ -3,6 +3,7 @@ import BillOfLading from "../models/bl.model.js";
 import Booking from "../models/booking.model.js";
 import FreightRequest from "../models/freight.model.js";
 import Invoice from "../models/invoice.model.js";
+import Kyc from "../models/kyc.model.js";
 import User from "../models/user.model.js";
 
 export const getAdminOverview = async (
@@ -15,7 +16,9 @@ export const getAdminOverview = async (
     totalRequests,
     pendingRequests,
     totalBookings,
-    invoiceStats,
+    verifiedUsers,
+    pendingVerifications,
+    changesRequested,
   ] = await Promise.all([
     User.countDocuments(),
 
@@ -25,14 +28,13 @@ export const getAdminOverview = async (
 
     Booking.countDocuments(),
 
-    Invoice.aggregate([
-      {
-        $group: {
-          _id: null,
-          totalAmount: { $sum: "$amount" },
-        },
-      },
-    ]),
+    Kyc.countDocuments({ status: "approved" }),
+
+    // Same as the "Awaiting review" queue on Verifications
+    Kyc.countDocuments({ status: { $in: ["submitted", "in_review"] } }),
+
+    // Sent back to the customer; waiting on them, not on us
+    Kyc.countDocuments({ status: "changes_requested" }),
   ]);
 
   res.status(200).json({
@@ -42,7 +44,9 @@ export const getAdminOverview = async (
       totalRequests,
       pendingRequests,
       totalBookings,
-      totalInvoiceAmount: invoiceStats[0]?.totalAmount || 0,
+      verifiedUsers,
+      pendingVerifications,
+      changesRequested,
     },
   });
 };
