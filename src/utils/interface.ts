@@ -16,7 +16,7 @@ export interface IUser extends Document {
   otpAttempts: number;
   otpResendCount: number;
   acceptedTermsAt: Date;
-  acceptedFreightRulesAt: Date;
+  acceptedPrivacyPolicyAt: Date;
   passwordResetToken: string | undefined;
   passwordResetExpiry: Date | undefined;
   createdAt: Date;

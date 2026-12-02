@@ -36,6 +36,7 @@ export const register = async (
     email,
     password,
     acceptTerms,
+    acceptPrivacyPolicy,
     acceptedFreightRules,
     accountType,
     phoneNumber,
@@ -43,7 +44,8 @@ export const register = async (
     companyAddress,
   } = req.body;
 
-  if (!acceptTerms || !acceptedFreightRules)
+  // acceptedFreightRules is what older clients sent for the second agreement.
+  if (!acceptTerms || !(acceptPrivacyPolicy || acceptedFreightRules))
     return next(new AppError("Agreements must be accepted.", 400));
 
   // Sent by the current sign-up form; optional so older clients still work.
@@ -74,7 +76,7 @@ export const register = async (
     otp: hashedOtp,
     otpExpiry,
     acceptedTermsAt: new Date(),
-    acceptedFreightRulesAt: new Date(),
+    acceptedPrivacyPolicyAt: new Date(),
     ...(accountType && { accountType }),
     ...(normalizedPhone && { phoneNumber: normalizedPhone }),
     ...(typeof companyName === "string" &&
