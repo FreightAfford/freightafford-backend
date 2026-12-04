@@ -9,6 +9,10 @@ import {
   sendContainerNumbersNotification,
   sendShipmentStatusUpdate,
 } from "../services/booking.service.js";
+import {
+  markCommissionInvoiceSent,
+  prepareCommissionInvoiceEmail,
+} from "../services/commission-invoice.service.js";
 import { syncBookingWithMaersk } from "../services/maersk-sync.service.js";
 import ApiFeatures from "../utils/api-features.js";
 import {
@@ -277,6 +281,14 @@ export const updateBookingStatus = async (
 
   const customer = booking.customer as unknown as IUser;
 
+  // Sailing makes the commission invoice, which goes with this email.
+  const commissionInvoice =
+    status === "in_transit"
+      ? await prepareCommissionInvoiceEmail(booking._id.toString(), {
+          shipmentStatus: status,
+        })
+      : null;
+
   const { error } = await sendShipmentStatusUpdate(
     customer.email,
     customer.fullname,
@@ -290,10 +302,14 @@ export const updateBookingStatus = async (
       vessel: booking.vessel,
       eta: booking.eta,
     },
+    commissionInvoice?.email,
   );
 
   if (error)
     return next(new AppError("Booking status Notification email failed", 400));
+
+  if (commissionInvoice)
+    await markCommissionInvoiceSent(commissionInvoice.invoice._id);
 
   await createTrackingEvent({
     bookingId: booking._id.toString(),

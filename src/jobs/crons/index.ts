@@ -2,6 +2,7 @@ import cron from "node-cron";
 import envConfig from "../../configurations/env.configuration.js";
 import { autoCloseStaleTickets } from "../../services/auto-close-ticket.service.js";
 import { runMaerskSync } from "../../services/maersk-sync.service.js";
+import { sendPendingCommissionInvoices } from "../commission-invoices.js";
 import { catchUpMonthlyReport, sendMonthlyReport } from "../monthly-report.js";
 import {
   autoTransitSailedBookings,
@@ -23,6 +24,18 @@ export const registerCrons = () => {
   cron.schedule("0 0 * * *", async () => {
     console.log("[cron] Auto-transitioning sailed bookings...");
     await autoTransitSailedBookings();
+  });
+
+  // Daily at 01:00, after the sailing-date job and the provider's new
+  // exchange rate — commission invoices that didn't go out with the
+  // in-transit email.
+  cron.schedule("0 1 * * *", async () => {
+    console.log("[cron] Sending pending commission invoices...");
+    try {
+      await sendPendingCommissionInvoices();
+    } catch (err) {
+      console.error("[commission-invoice] Job failed with error:", err);
+    }
   });
 
   // Daily at midnight — 7-day sailing reminders

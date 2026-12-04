@@ -14,6 +14,10 @@ import {
   sendBookingScheduleNotification,
   sendShipmentStatusUpdate,
 } from "./booking.service.js";
+import {
+  markCommissionInvoiceSent,
+  prepareCommissionInvoiceEmail,
+} from "./commission-invoice.service.js";
 import { maerskStatus, type MaerskStatus } from "./maersk-status.js";
 
 type BookingDoc = HydratedDocument<IBooking>;
@@ -143,17 +147,26 @@ const applyStatus = async (
   booking.status = next;
   await booking.save();
 
+  // The first departure makes the commission invoice, sent with this email.
+  const commissionInvoice =
+    next === "in_transit"
+      ? await prepareCommissionInvoiceEmail(booking._id.toString())
+      : null;
+
   const { error } = await sendShipmentStatusUpdate(
     customer.email,
     customer.fullname,
     booking.bookingNumber,
     STATUS_TEXT[next],
     { ...routeOf(booking), vessel: booking.vessel, eta: booking.eta },
+    commissionInvoice?.email,
   );
   if (error)
     console.error(
       `[maersk-sync] Email failed for booking ${booking.bookingNumber}: ${JSON.stringify(error)}`,
     );
+  else if (commissionInvoice)
+    await markCommissionInvoiceSent(commissionInvoice.invoice._id);
 
   try {
     await createTrackingEvent({

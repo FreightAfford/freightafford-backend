@@ -15,6 +15,7 @@ import {
   sendContainerNumbersNotification,
   sendMonthlyReportToAdmins,
   sendSailingReminderNotification,
+  sendCommissionInvoiceEmail,
   sendShipmentStatusUpdate,
 } from "./booking.service.js";
 import { sendChatInitiatedNotification } from "./chat-notification.service.js";
@@ -171,7 +172,7 @@ describe("freight request emails", () => {
       originPort: "apapa, nigeria",
       destinationPort: "rotterdam, netherlands",
       commodity: "sesame seeds",
-      proposedPrice: 2450,
+      agreedCommission: 2450,
       cargoWeight: 24000,
       quantity: 1,
       batchId: null,
@@ -187,7 +188,7 @@ describe("freight request emails", () => {
     assertClean(m);
     assert.deepEqual(m.to, ADMINS);
     assert.equal(m.subject, "New freight request: NGAPP → NLRTM");
-    for (const text of ["Chinedu Eze", "Sesame Seeds", "24,000 kg", "USD 2,450.00", "2 &times; 40ft HC", "28 Oct 2026", "Apapa, Nigeria"])
+    for (const text of ["Chinedu Eze", "Sesame Seeds", "24,000 kg", "Agreed commission", "USD 2,450.00", "2 &times; 40ft HC", "28 Oct 2026", "Apapa, Nigeria"])
       assert.ok(m.html.includes(text), `missing ${text}`);
   });
 
@@ -196,7 +197,7 @@ describe("freight request emails", () => {
       originPort: "lagos",
       destinationPort: "hamburg",
       commodity: "cocoa",
-      proposedPrice: 1000,
+      agreedCommission: 1000,
       cargoWeight: 500,
       quantity: 3,
       batchId: "batch_1",
@@ -213,6 +214,14 @@ describe("freight request emails", () => {
     assert.ok(!last().html.includes("USD 2,450.00"));
     await sendCustomerAcceptedNotification("c@d.com", "chinedu", "FA-2026-482913", { ...fullRequest, adminCounterPrice: undefined });
     assert.ok(last().html.includes("USD 2,450.00"));
+  });
+
+  it("accepted email shows the agreed commission", async () => {
+    await sendCustomerAcceptedNotification("c@d.com", "chinedu", "FA-2026-482913", { ...fullRequest, proposedPrice: undefined, adminCounterPrice: undefined, agreedCommission: 350 });
+    assertClean(last());
+    assert.ok(last().html.includes("Agreed commission"));
+    assert.ok(last().html.includes("USD 350.00"));
+    assert.ok(!last().html.includes("Agreed price"));
   });
 
   it("all customer request emails render with and without details", async () => {
@@ -253,6 +262,44 @@ describe("booking emails", () => {
       await sendShipmentStatusUpdate("c@d.com", "chinedu", "FA-2026-1", status);
       assertClean(last());
     }
+  });
+
+  const commissionInvoice = {
+    invoiceNumber: "INV-2026-00042",
+    amountUsd: 250,
+    amountNgn: 341543.31,
+    rate: 1366.173231,
+    dueDate: new Date("2026-12-11"),
+    bankAccounts: [
+      { bankName: "Providus Bank", accountName: "EWEBAL <b>INTERNATIONAL</b>", accountNumber: "1305717882", currency: "NGN" },
+    ],
+    pdf: Buffer.from("%PDF-test"),
+  };
+
+  it("in-transit email carries the commission invoice and its PDF", async () => {
+    await sendShipmentStatusUpdate("c@d.com", "chinedu", "FA-2026-1", "in_transit", fullRequest, commissionInvoice);
+    const m = last();
+    assertClean(m);
+    assert.equal(m.subject, "Booking FA-2026-1 is in transit: commission invoice INV-2026-00042");
+    assert.deepEqual(m.attachments, [{ filename: "INV-2026-00042.pdf", content: commissionInvoice.pdf.toString("base64") }]);
+    for (const text of ["USD 250.00", "NGN 341,543.31", "NGN 1,366.17 per USD 1", "Payment is now due", "Providus Bank", "1305717882", "Your shipment is in transit"])
+      assert.ok(m.html.includes(text), `missing ${text}`);
+    assert.ok(m.html.includes("EWEBAL &lt;b&gt;"), "bank details are escaped");
+    assert.ok(!m.html.includes("11 Dec 2026"), "no due date: commission is due on sailing");
+
+    await sendShipmentStatusUpdate("c@d.com", "chinedu", "FA-2026-1", "in_transit", fullRequest, null);
+    assert.equal(last().subject, "Booking FA-2026-1 is in transit");
+    assert.equal(last().attachments, undefined);
+  });
+
+  it("standalone commission invoice email", async () => {
+    await sendCommissionInvoiceEmail("c@d.com", "chinedu", "FA-2026-1", commissionInvoice);
+    const m = last();
+    assertClean(m);
+    assert.equal(m.subject, "Commission invoice INV-2026-00042: booking FA-2026-1");
+    assert.equal(m.attachments.length, 1);
+    assert.ok(m.html.includes("Your commission invoice"));
+    assert.ok(m.html.includes("NGN 341,543.31"));
   });
 
   it("schedule email works for the controller and the Maersk sync call shapes", async () => {

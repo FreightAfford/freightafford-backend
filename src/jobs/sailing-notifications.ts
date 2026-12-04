@@ -2,6 +2,10 @@ import moment from "moment";
 import { createTrackingEvent } from "../controllers/tracking.controller.js";
 import Booking from "../models/booking.model.js";
 import {
+  markCommissionInvoiceSent,
+  prepareCommissionInvoiceEmail,
+} from "../services/commission-invoice.service.js";
+import {
   sendSailingReminderNotification,
   sendShipmentStatusUpdate,
 } from "../services/booking.service.js";
@@ -42,7 +46,11 @@ export const autoTransitSailedBookings = async () => {
       booking.status = "in_transit";
       await booking.save();
 
-      //   2. Send the same email that manual flow already uses
+      //   2. Send the same email that manual flow already uses, with the
+      //      commission invoice made on sailing
+      const commissionInvoice = await prepareCommissionInvoiceEmail(
+        booking._id.toString(),
+      );
       const { error } = await sendShipmentStatusUpdate(
         customer.email,
         customer.fullname,
@@ -56,12 +64,15 @@ export const autoTransitSailedBookings = async () => {
           vessel: booking.vessel,
           eta: booking.eta,
         },
+        commissionInvoice?.email,
       );
 
       if (error) {
         console.error(
           `[autoTransit] Email failed for booking ${booking.bookingNumber}: ${error}`,
         );
+      } else if (commissionInvoice) {
+        await markCommissionInvoiceSent(commissionInvoice.invoice._id);
       }
 
       //   3. Create a tracking event for the status change
