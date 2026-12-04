@@ -452,6 +452,9 @@ export const acceptFreightRequest = async (
   });
 
   request.booking = booking._id;
+  // Saved before the email, so a failed email can't leave the booking
+  // without its accepted request (and a retry making a second booking).
+  await request.save();
 
   const { error } = await sendCustomerAcceptedNotification(
     user.email,
@@ -460,20 +463,15 @@ export const acceptFreightRequest = async (
     request,
   );
 
-  if (error) {
-    return next(
-      new AppError(
-        "Booking created but notification email failed to send.",
-        400,
-      ),
-    );
-  }
-
-  await request.save();
+  if (error)
+    console.error("Request accepted but the customer email failed:", error);
 
   res.status(200).json({
     status: "success",
-    message: "Freight request accepted",
+    message: error
+      ? "Freight request accepted, but the email to the customer failed to send."
+      : "Freight request accepted",
+    emailSent: !error,
     data: { freightRequest: request, booking },
   });
 };
