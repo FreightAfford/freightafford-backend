@@ -129,7 +129,8 @@ export const submitPaymentProof = async (req, res, next) => {
         return next(new AppError("Invoice not found", 404));
     if (invoice.customer.toString() !== userId.toString())
         return next(new AppError("Unauthorized to access this invoice", 403));
-    if (invoice.status !== "pending")
+    // A rejected payment can be tried again with new proof.
+    if (invoice.status !== "pending" && invoice.status !== "rejected")
         return next(new AppError("Payment already submitted or invoice not payable", 400));
     if (!paymentReference)
         return next(new AppError("Payment reference is required", 400));
@@ -138,6 +139,7 @@ export const submitPaymentProof = async (req, res, next) => {
         proofUpload = await uploadToCloudinary(req.file, "payment_proofs");
     invoice.paymentReference = paymentReference;
     invoice.status = "awaiting_verification";
+    invoice.verifiedBy = undefined;
     if (proofUpload) {
         invoice.paymentProofUrl = proofUpload.secure_url;
         invoice.paymentProofPublicId = proofUpload.public_id;
@@ -180,7 +182,8 @@ export const verifyPayment = async (req, res, next) => {
     const { error } = await sendVerifyPaymentNotification(customer.email, customer.fullname, action, invoice.invoiceNumber, invoice.status, {
         amount: invoice.amount,
         paidAt: invoice.paidAt,
-        dueDate: invoice.dueDate,
+        // Commission is due on sailing, so it has no due date to show.
+        dueDate: invoice.kind === "commission" ? undefined : invoice.dueDate,
         paymentReference: invoice.paymentReference,
     });
     if (error)

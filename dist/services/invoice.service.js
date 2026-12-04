@@ -66,13 +66,12 @@ export const sendVerifyPaymentNotification = async (email, fullname, action, inv
                         ["Payment reference", escapeHtml(invoice.paymentReference ?? ""), { mono: true }],
                     ]) +
                     button("View booking", `${APP_URL}/app/customer/bookings`)
-                : // A rejected invoice can't take a new proof upload, so point to support.
-                    paragraph(`${greeting(fullname)} we couldn't match your proof of payment to this invoice. Please contact us at <a href="mailto:${SUPPORT_EMAIL}" style="color:#0f5bb0;font-weight:600;">${SUPPORT_EMAIL}</a> so we can sort it out.`) +
-                        details([
-                            ["Amount due", formatMoney(invoice.amount), { mono: true }],
-                            ["Due date", formatDate(invoice.dueDate)],
-                        ]) +
-                        button("View invoices", `${APP_URL}/app/customer/invoices`),
+                : paragraph(`${greeting(fullname)} we couldn't match your proof of payment to this invoice. Please check the transfer and submit new proof from the invoice page, or contact us at <a href="mailto:${SUPPORT_EMAIL}" style="color:#0f5bb0;font-weight:600;">${SUPPORT_EMAIL}</a>.`) +
+                    details([
+                        ["Amount due", formatMoney(invoice.amount), { mono: true }],
+                        !!invoice.dueDate && ["Due date", formatDate(invoice.dueDate)],
+                    ]) +
+                    button("View invoices", `${APP_URL}/app/customer/invoices`),
         }),
     });
 };
