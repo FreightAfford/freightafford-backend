@@ -214,7 +214,8 @@ export const submitPaymentProof = async (
   if (invoice.customer.toString() !== userId.toString())
     return next(new AppError("Unauthorized to access this invoice", 403));
 
-  if (invoice.status !== "pending")
+  // A rejected payment can be tried again with new proof.
+  if (invoice.status !== "pending" && invoice.status !== "rejected")
     return next(
       new AppError("Payment already submitted or invoice not payable", 400),
     );
@@ -229,6 +230,7 @@ export const submitPaymentProof = async (
 
   invoice.paymentReference = paymentReference;
   invoice.status = "awaiting_verification";
+  invoice.verifiedBy = undefined;
 
   if (proofUpload) {
     invoice.paymentProofUrl = proofUpload.secure_url;
@@ -300,7 +302,8 @@ export const verifyPayment = async (
     {
       amount: invoice.amount,
       paidAt: invoice.paidAt,
-      dueDate: invoice.dueDate,
+      // Commission is due on sailing, so it has no due date to show.
+      dueDate: invoice.kind === "commission" ? undefined : invoice.dueDate,
       paymentReference: invoice.paymentReference,
     },
   );

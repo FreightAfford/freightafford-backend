@@ -331,7 +331,7 @@ describe("booking emails", () => {
 });
 
 describe("invoice emails", () => {
-  it("render with and without details; rejection doesn't ask for a re-upload", async () => {
+  it("render with and without details; rejection asks for new proof", async () => {
     await sendUploadInvoiceNotification("c@d.com", "chinedu", "INV-2026-00187", 5560, new Date("2026-10-30"), { bookingNumber: "FA-2026-1", description: "Ocean freight" });
     assertClean(last());
     assert.equal(last().subject, "Invoice INV-2026-00187: USD 5,560.00");
@@ -346,7 +346,8 @@ describe("invoice emails", () => {
     await sendVerifyPaymentNotification("c@d.com", "chinedu", "reject", "INV-2026-00187", "rejected");
     assertClean(last());
     assert.equal(last().subject, "Payment not confirmed: INV-2026-00187");
-    assert.ok(!/upload/i.test(last().html), "a rejected invoice can't take a new upload");
+    assert.ok(last().html.includes("submit new proof"), "a rejected invoice can take new proof");
+    assert.ok(!last().html.includes("Due date"), "no due date without one");
   });
 });
 
