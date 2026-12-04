@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
   getAllInvoices,
+  getInvoice,
   getInvoiceByBooking,
   getInvoiceByCustomer,
   submitPaymentProof,
@@ -35,6 +36,9 @@ invoiceRouter.get(
   authorize("admin"),
   catchAsync(getAllInvoices),
 );
+
+// After "/customer" and "/", so those aren't read as an invoice id.
+invoiceRouter.get("/:invoiceId", authenticate, catchAsync(getInvoice));
 
 invoiceRouter.post(
   "/:invoiceId/payment",
