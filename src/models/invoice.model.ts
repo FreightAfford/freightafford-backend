@@ -9,6 +9,15 @@ const invoiceSchema = new Schema<IInvoice>(
       unique: true,
     },
 
+    // "manual": a PDF an admin uploaded. "commission": generated when the
+    // booking first goes in transit. Older invoices have no kind (manual).
+    kind: {
+      type: String,
+      enum: ["manual", "commission"],
+      default: "manual",
+      index: true,
+    },
+
     description: { type: String, required: true },
 
     amount: { type: Number, required: true },
@@ -32,8 +41,43 @@ const invoiceSchema = new Schema<IInvoice>(
 
     uploadedBy: {
       type: Schema.Types.ObjectId,
-      ref: "User", // admin
-      required: true,
+      ref: "User", // admin; generated invoices have none
+      required: function (this: { kind?: string }) {
+        return this.kind !== "commission";
+      },
+    },
+
+    // ── Commission invoices only. Copied in when generated, so later changes
+    // to the booking, the rate or the bank details don't alter an issued
+    // invoice. `amount` is the commission in USD.
+    amountNgn: { type: Number, min: 0 },
+    exchangeRate: {
+      rate: Number, // naira per US dollar
+      rateDate: Date,
+      source: String,
+      stale: Boolean,
+    },
+    carrierBookingNumber: String,
+    shippingLine: String,
+    vessel: String,
+    sailingDate: Date,
+    originPort: String,
+    destinationPort: String,
+    shipmentStatus: String, // booking status when the invoice was generated
+    // When the customer was emailed the invoice. Unset means the daily job
+    // still has to send it.
+    sentAt: Date,
+    bankAccounts: {
+      type: [
+        {
+          _id: false,
+          bankName: String,
+          accountName: String,
+          accountNumber: String,
+          currency: String,
+        },
+      ],
+      default: undefined,
     },
 
     documentUrl: {
@@ -74,6 +118,17 @@ const invoiceSchema = new Schema<IInvoice>(
     },
   },
   { timestamps: true },
+);
+
+// At most one commission invoice per booking, even if two in-transit updates
+// race each other.
+invoiceSchema.index(
+  { booking: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { kind: "commission" },
+    name: "one_commission_invoice_per_booking",
+  },
 );
 
 const Invoice = model("Invoice", invoiceSchema);
