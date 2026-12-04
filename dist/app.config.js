@@ -19,6 +19,7 @@ import locationRouter from "./routers/location.router.js";
 import pipelineRouter from "./routers/pipeline.router.js";
 import rateRouter from "./routers/rate.router.js";
 import scheduleRouter from "./routers/schedule.router.js";
+import settingsRouter from "./routers/settings.router.js";
 import ticketRouter from "./routers/ticket.router.js";
 import trackingRouter from "./routers/tracking.router.js";
 import vesselRouter from "./routers/vessel.router.js";
@@ -64,6 +65,7 @@ const appConfig = async (app) => {
     app.use("/api/v1/schedules", scheduleRouter);
     app.use("/api/v1/kyc", kycRouter);
     app.use("/api/v1/rates", rateRouter);
+    app.use("/api/v1/settings", settingsRouter);
     app.use((req, res, next) => next(new AppError(`Can't find ${req.originalUrl} on this server!`, 404)));
     app.use(globalErrorHandler);
 };

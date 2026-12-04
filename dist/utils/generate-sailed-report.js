@@ -16,7 +16,7 @@ export const generateSailedReport = async (bookings, monthLabel) => {
         { header: "Sailing Date", key: "sailingDate", width: 18 },
         { header: "Container Size", key: "containerSize", width: 16 },
         { header: "Qty", key: "containerQuantity", width: 8 },
-        { header: "Freight Cost (USD)", key: "freightCost", width: 22 },
+        { header: "Commission (USD)", key: "freightCost", width: 22 },
     ];
     // ── Header row styling ──
     const headerRow = sheet.getRow(1);

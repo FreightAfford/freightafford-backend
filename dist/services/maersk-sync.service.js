@@ -2,6 +2,7 @@ import { createTrackingEvent } from "../controllers/tracking.controller.js";
 import { deriveShipmentSummary, getShipmentEvents, isTrackingQuotaBlocked, shipmentContainers, } from "../integrations/maersk/tracking.client.js";
 import Booking from "../models/booking.model.js";
 import { sendBookingScheduleNotification, sendShipmentStatusUpdate, } from "./booking.service.js";
+import { markCommissionInvoiceSent, prepareCommissionInvoiceEmail, } from "./commission-invoice.service.js";
 import { maerskStatus } from "./maersk-status.js";
 // Maersk's quota is unpublished, so each run only takes the bookings synced
 // longest ago and stops at the first 429.
@@ -84,9 +85,15 @@ const applyStatus = async (booking, next, description) => {
     const request = booking.freightRequest;
     booking.status = next;
     await booking.save();
-    const { error } = await sendShipmentStatusUpdate(customer.email, customer.fullname, booking.bookingNumber, STATUS_TEXT[next], { ...routeOf(booking), vessel: booking.vessel, eta: booking.eta });
+    // The first departure makes the commission invoice, sent with this email.
+    const commissionInvoice = next === "in_transit"
+        ? await prepareCommissionInvoiceEmail(booking._id.toString())
+        : null;
+    const { error } = await sendShipmentStatusUpdate(customer.email, customer.fullname, booking.bookingNumber, STATUS_TEXT[next], { ...routeOf(booking), vessel: booking.vessel, eta: booking.eta }, commissionInvoice?.email);
     if (error)
         console.error(`[maersk-sync] Email failed for booking ${booking.bookingNumber}: ${JSON.stringify(error)}`);
+    else if (commissionInvoice)
+        await markCommissionInvoiceSent(commissionInvoice.invoice._id);
     try {
         await createTrackingEvent({
             bookingId: booking._id.toString(),

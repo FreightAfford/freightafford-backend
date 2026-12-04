@@ -44,7 +44,7 @@ export const sendMonthlyReport = async (target = moment()) => {
         sailingDate: { $gte: startOfMonth, $lte: endOfMonth },
     })
         .populate("customer", "fullname")
-        .populate("freightRequest", "originPort destinationPort containerSize containerQuantity adminCounterPrice proposedPrice");
+        .populate("freightRequest", "originPort destinationPort containerSize containerQuantity agreedCommission");
     // ── Build report rows ──
     const reportRows = bookings.map((booking) => {
         const request = booking.freightRequest;
@@ -60,7 +60,7 @@ export const sendMonthlyReport = async (target = moment()) => {
             sailingDate: booking.sailingDate,
             containerSize: request?.containerSize ?? "N/A",
             containerQuantity: request?.containerQuantity ?? 0,
-            freightCost: request?.adminCounterPrice ?? request?.proposedPrice ?? 0,
+            freightCost: request?.agreedCommission ?? 0,
         };
     });
     const totalRevenue = reportRows

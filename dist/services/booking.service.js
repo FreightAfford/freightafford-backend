@@ -1,4 +1,4 @@
-import { APP_URL, FROM, button, details, emailLayout, escapeHtml, formatDate, greeting, paragraph, route, tags, } from "../templates/email/layout.js";
+import { APP_URL, FROM, button, details, emailLayout, escapeHtml, formatDate, formatMoney, greeting, mono, paragraph, route, tags, } from "../templates/email/layout.js";
 import { resend } from "./email.service.js";
 const BOOKINGS_LINK = `${APP_URL}/app/customer/bookings`;
 export const sendBookingScheduleNotification = async (email, fullname, carrierBookingNumber, shippingLine, vessel, sailingDate, subject, booking = {}) => {
@@ -31,6 +31,26 @@ export const sendBookingScheduleNotification = async (email, fullname, carrierBo
         }),
     });
 };
+const INVOICES_LINK = `${APP_URL}/app/customer/invoices`;
+const naira = (amount) => `NGN ${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const invoiceAttachment = (invoice) => [
+    { filename: `${invoice.invoiceNumber}.pdf`, content: invoice.pdf.toString("base64") },
+];
+// The invoice's amounts and the accounts to pay into. Everything comes from
+// the stored invoice.
+const commissionInvoiceBlock = (invoice) => paragraph(`Your commission invoice ${mono(invoice.invoiceNumber)} is attached. Payment is now due. Please use the invoice number as your payment reference.`) +
+    details([
+        ["Commission", formatMoney(invoice.amountUsd), { mono: true }],
+        ["In naira", naira(invoice.amountNgn), { big: true, mono: true }],
+        [
+            "Exchange rate",
+            `NGN ${invoice.rate.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} per USD 1`,
+        ],
+        ...invoice.bankAccounts.map((a) => [
+            `Pay to (${escapeHtml(a.currency)})`,
+            `${escapeHtml(a.bankName)}<br>${mono(a.accountNumber)}<br>${escapeHtml(a.accountName)}`,
+        ]),
+    ]);
 // Callers pass "in_transit", "in transit" or Maersk's text; normalise first.
 const STATUS_COPY = {
     "awaiting confirmation": { label: "Awaiting confirmation", tone: "grey", heading: "Your booking is awaiting confirmation", subject: "is awaiting confirmation" },
@@ -40,7 +60,9 @@ const STATUS_COPY = {
     delivered: { label: "Delivered", tone: "green", heading: "Your shipment has been delivered", subject: "has been delivered" },
     cancelled: { label: "Cancelled", tone: "red", heading: "Your booking has been cancelled", subject: "has been cancelled" },
 };
-export const sendShipmentStatusUpdate = async (email, fullname, bookingNumber, status, booking = {}) => {
+export const sendShipmentStatusUpdate = async (email, fullname, bookingNumber, status, booking = {}, 
+// Sent with the first in-transit email: the commission invoice, attached.
+invoice) => {
     const key = String(status ?? "").toLowerCase().replace(/_/g, " ").trim();
     const label = key.replace(/^./, (c) => c.toUpperCase());
     const copy = STATUS_COPY[key] ?? {
@@ -53,7 +75,10 @@ export const sendShipmentStatusUpdate = async (email, fullname, bookingNumber, s
     return resend.emails.send({
         from: FROM(),
         to: email,
-        subject: `Booking ${bookingNumber} ${copy.subject}`,
+        subject: invoice
+            ? `Booking ${bookingNumber} ${copy.subject}: commission invoice ${invoice.invoiceNumber}`
+            : `Booking ${bookingNumber} ${copy.subject}`,
+        ...(invoice ? { attachments: invoiceAttachment(invoice) } : {}),
         html: emailLayout({
             preheader: eta && key !== "cancelled" && key !== "delivered" ? `ETA: ${eta}` : copy.label,
             reference: ["Booking", bookingNumber],
@@ -64,10 +89,28 @@ export const sendShipmentStatusUpdate = async (email, fullname, bookingNumber, s
                     ["Vessel", escapeHtml(booking.vessel ?? "")],
                     ["ETA", eta],
                 ]) +
+                (invoice ? commissionInvoiceBlock(invoice) : "") +
                 button("Track shipment", BOOKINGS_LINK),
         }),
     });
 };
+// The commission invoice on its own, when it couldn't go out with the
+// in-transit email (sent by the daily commission invoice job).
+export const sendCommissionInvoiceEmail = async (email, fullname, bookingNumber, invoice) => resend.emails.send({
+    from: FROM(),
+    to: email,
+    subject: `Commission invoice ${invoice.invoiceNumber}: booking ${bookingNumber}`,
+    attachments: invoiceAttachment(invoice),
+    html: emailLayout({
+        preheader: `${naira(invoice.amountNgn)} commission now due`,
+        reference: ["Invoice", invoice.invoiceNumber],
+        status: ["Payment due", "ochre"],
+        heading: "Your commission invoice",
+        body: paragraph(`${greeting(fullname)} your shipment ${mono(bookingNumber)} has sailed.`) +
+            commissionInvoiceBlock(invoice) +
+            button("View invoices", INVOICES_LINK),
+    }),
+});
 const DOCUMENT_TYPES = {
     house: "House Bill of Lading",
     master: "Master Bill of Lading",

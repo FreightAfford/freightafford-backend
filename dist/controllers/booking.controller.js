@@ -4,6 +4,7 @@ import { VESSEL_IMO_REGEX } from "../integrations/maersk/vessels.client.js";
 import Booking from "../models/booking.model.js";
 import FreightRequest from "../models/freight.model.js";
 import { sendBookingScheduleNotification, sendContainerNumbersNotification, sendShipmentStatusUpdate, } from "../services/booking.service.js";
+import { markCommissionInvoiceSent, prepareCommissionInvoiceEmail, } from "../services/commission-invoice.service.js";
 import { syncBookingWithMaersk } from "../services/maersk-sync.service.js";
 import ApiFeatures from "../utils/api-features.js";
 import { canModifyContainers, normalizeContainers, validateContainers, } from "../utils/container.js";
@@ -172,6 +173,12 @@ export const updateBookingStatus = async (req, res, next) => {
         return next(new AppError(`Invalid status transition from "${currentStatus}" to "${status}"`, 400));
     const request = booking.freightRequest;
     const customer = booking.customer;
+    // Sailing makes the commission invoice, which goes with this email.
+    const commissionInvoice = status === "in_transit"
+        ? await prepareCommissionInvoiceEmail(booking._id.toString(), {
+            shipmentStatus: status,
+        })
+        : null;
     const { error } = await sendShipmentStatusUpdate(customer.email, customer.fullname, booking.bookingNumber, status, {
         originPort: request?.originPort,
         destinationPort: request?.destinationPort,
@@ -179,9 +186,11 @@ export const updateBookingStatus = async (req, res, next) => {
         destinationPortCode: request?.destinationPortCode,
         vessel: booking.vessel,
         eta: booking.eta,
-    });
+    }, commissionInvoice?.email);
     if (error)
         return next(new AppError("Booking status Notification email failed", 400));
+    if (commissionInvoice)
+        await markCommissionInvoiceSent(commissionInvoice.invoice._id);
     await createTrackingEvent({
         bookingId: booking._id.toString(),
         event: status,

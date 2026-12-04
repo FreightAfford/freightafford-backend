@@ -1,13 +1,10 @@
+import { Types } from "mongoose";
 import AppError from "../errors/app.error.js";
 import Booking from "../models/booking.model.js";
 import Invoice from "../models/invoice.model.js";
 import { sendSubmitPaymentProofNotification, sendUploadInvoiceNotification, sendVerifyPaymentNotification, } from "../services/invoice.service.js";
+import { nextInvoiceNumber } from "../utils/invoice-number.js";
 import { uploadToCloudinary } from "../utils/upload-to-cloudinary.js";
-export const generateInvoiceNumber = async () => {
-    const count = await Invoice.countDocuments();
-    const number = String(count + 1).padStart(5, "0");
-    return `INV-${new Date().getFullYear()}-${number}`;
-};
 export const uploadInvoice = async (req, res, next) => {
     const adminId = req.user._id;
     const { bookingId } = req.params;
@@ -18,12 +15,16 @@ export const uploadInvoice = async (req, res, next) => {
         return next(new AppError("Only PDF invoices are allowed", 400));
     const booking = await Booking.findById(bookingId)
         .populate("customer")
-        .populate("freightRequest", "proposedPrice adminCounterPrice");
+        .populate("freightRequest", "agreedCommission");
     if (!booking)
         return next(new AppError("Booking not found", 404));
     if (!["confirmed", "in_transit", "arrived", "delivered"].includes(booking.status))
         return next(new AppError("Invoice can only be uploaded for confirmed bookings", 400));
-    const existingInvoice = await Invoice.findOne({ booking: bookingId });
+    // A commission invoice doesn't stop an admin uploading the freight invoice.
+    const existingInvoice = await Invoice.findOne({
+        booking: bookingId,
+        kind: { $ne: "commission" },
+    });
     if (existingInvoice)
         return next(new AppError("Invoice already exists for this booking", 400));
     const uploaded = await uploadToCloudinary(req.file, "invoices");
@@ -32,7 +33,7 @@ export const uploadInvoice = async (req, res, next) => {
     const freightRequest = booking.freightRequest;
     const customer = booking.customer;
     const invoice = new Invoice({
-        invoiceNumber: await generateInvoiceNumber(),
+        invoiceNumber: await nextInvoiceNumber(),
         booking: booking._id,
         bookingNumber: booking.bookingNumber,
         customer: booking.customer._id,
@@ -43,7 +44,7 @@ export const uploadInvoice = async (req, res, next) => {
         documentPublicId: uploaded.public_id,
         fileSize: uploaded.bytes,
         dueDate,
-        amount: freightRequest.adminCounterPrice || freightRequest.proposedPrice,
+        amount: freightRequest.agreedCommission,
         description,
     });
     const { error } = await sendUploadInvoiceNotification(customer.email, customer.fullname, invoice.invoiceNumber, invoice.amount, invoice.dueDate, { bookingNumber: invoice.bookingNumber, description: invoice.description });
@@ -57,14 +58,17 @@ export const uploadInvoice = async (req, res, next) => {
     });
 };
 export const getInvoiceByBooking = async (req, res, next) => {
-    // const userId = req.user!._id;
     const { bookingId } = req.params;
+    // ?kind=commission for the commission invoice; otherwise the uploaded one
+    const kind = req.query.kind === "commission" ? "commission" : { $ne: "commission" };
     const booking = await Booking.findById(bookingId);
     if (!booking)
         return next(new AppError("Booking not found", 404));
-    // if (booking.customer.toString() !== userId.toString())
-    //   return next(new AppError("Unauthorized access to this booking", 403));
-    const invoice = await Invoice.findOne({ booking: bookingId })
+    // Customers only see their own bookings' invoices.
+    if (req.user.role === "customer" &&
+        booking.customer.toString() !== req.user._id.toString())
+        return next(new AppError("Invoice not found for this booking", 404));
+    const invoice = await Invoice.findOne({ booking: bookingId, kind })
         .populate("booking", "bookingNumber shippingLine status")
         .populate("customer", "companyName fullname email country");
     if (!invoice)
@@ -73,6 +77,27 @@ export const getInvoiceByBooking = async (req, res, next) => {
         status: "success",
         data: invoice,
     });
+};
+// One invoice by its id. Older links used the booking id, so that still
+// finds the booking's uploaded invoice.
+export const getInvoice = async (req, res, next) => {
+    const { invoiceId } = req.params;
+    if (!Types.ObjectId.isValid(String(invoiceId)))
+        return next(new AppError("Invoice not found", 404));
+    const invoice = (await Invoice.findById(invoiceId)
+        .populate("booking", "bookingNumber shippingLine status")
+        .populate("customer", "companyName fullname email country")) ??
+        (await Invoice.findOne({
+            booking: invoiceId,
+            kind: { $ne: "commission" },
+        })
+            .populate("booking", "bookingNumber shippingLine status")
+            .populate("customer", "companyName fullname email country"));
+    const ownerId = invoice?.customer?._id?.toString();
+    if (!invoice ||
+        (req.user.role === "customer" && ownerId !== req.user._id.toString()))
+        return next(new AppError("Invoice not found", 404));
+    res.status(200).json({ status: "success", data: invoice });
 };
 export const getInvoiceByCustomer = async (req, res, next) => {
     const userId = req.user._id;

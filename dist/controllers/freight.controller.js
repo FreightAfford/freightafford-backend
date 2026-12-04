@@ -31,7 +31,10 @@ const resolveCommodity = async (code) => {
 };
 // CUSTOMER: Create Request
 export const createFreightRequest = async (req, res, next) => {
-    const { originPortCode, destinationPortCode, commodityCode, cargoReadyDate, cargoWeight, proposedPrice, notes, containerSize, containerQuantity, quantity, } = req.body;
+    const { originPortCode, destinationPortCode, commodityCode, cargoReadyDate, cargoWeight, agreedCommission, notes, containerSize, containerQuantity, quantity, } = req.body;
+    const commission = Number(agreedCommission);
+    if (!Number.isFinite(commission) || commission <= 0)
+        return next(new AppError("Agreed commission is required", 400));
     const [origin, destination, resolvedCommodity] = await Promise.all([
         resolvePort(originPortCode, "Origin"),
         resolvePort(destinationPortCode, "Destination"),
@@ -56,7 +59,7 @@ export const createFreightRequest = async (req, res, next) => {
         commodityCode: resolvedCommodity.code,
         cargoWeight,
         cargoReadyDate,
-        proposedPrice,
+        agreedCommission: commission,
         notes,
         containerSize,
         containerQuantity,
@@ -69,7 +72,7 @@ export const createFreightRequest = async (req, res, next) => {
         originPort,
         destinationPort,
         cargoWeight,
-        proposedPrice,
+        agreedCommission: commission,
         commodity,
         quantity: requestCount,
         batchId,
