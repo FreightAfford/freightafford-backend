@@ -43,6 +43,9 @@ const envConfig = {
   // "on" blocks freight requests from customers whose business isn't
   // verified. Off unless set, so it can be switched on at launch.
   KYC_ENFORCEMENT: process.env.KYC_ENFORCEMENT,
+  // USD-based daily rates for commission invoices (keyless, free)
+  EXCHANGE_RATE_URL:
+    process.env.EXCHANGE_RATE_URL || "https://open.er-api.com/v6/latest/USD",
 };
 
 export default envConfig;
