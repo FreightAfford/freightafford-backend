@@ -143,7 +143,8 @@ export interface IFreightRequest extends Document {
   commodityCode?: string;
   cargoWeight: number;
   cargoReadyDate: Date;
-  proposedPrice: number;
+  proposedPrice?: number;
+  agreedCommission?: number;
   notes?: string;
   adminCounterPrice?: number;
   counterReason?: string;
@@ -189,6 +190,21 @@ export interface ITrackingEvent extends Document {
   createdBy: Types.ObjectId;
 }
 
+export interface IBankAccount {
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+  currency: "NGN" | "USD";
+}
+
+export interface IBillingSettings extends Document {
+  key: string;
+  bankAccounts: IBankAccount[];
+  updatedBy?: Types.ObjectId;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface IInvoice extends Document {
   invoiceNumber: string;
   booking: Types.ObjectId;
@@ -210,6 +226,23 @@ export interface IInvoice extends Document {
   createdAt: Date;
   amount: number;
   description: string;
+  kind?: "manual" | "commission";
+  amountNgn?: number;
+  exchangeRate?: {
+    rate: number;
+    rateDate: Date;
+    source: string;
+    stale: boolean;
+  };
+  carrierBookingNumber?: string;
+  shippingLine?: string;
+  vessel?: string;
+  sailingDate?: Date;
+  originPort?: string;
+  destinationPort?: string;
+  shipmentStatus?: string;
+  bankAccounts?: IBankAccount[];
+  sentAt?: Date;
 }
 
 // ---- Contract rates -------------------------------------------------------

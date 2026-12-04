@@ -39,7 +39,7 @@ export const sendAdminFreightRequestNotification = async (request: {
   originPort: string;
   destinationPort: string;
   commodity: string;
-  proposedPrice: number;
+  agreedCommission: number;
   cargoWeight: number;
   quantity: number;
   batchId: string | null;
@@ -61,7 +61,7 @@ export const sendAdminFreightRequestNotification = async (request: {
     .join(" ");
 
   const html = emailLayout({
-    preheader: [request.customerName, titleCase(request.commodity), formatMoney(request.proposedPrice) + (isBatch ? " each" : "")]
+    preheader: [request.customerName, titleCase(request.commodity), formatMoney(request.agreedCommission) + (isBatch ? " each" : "")]
       .filter(Boolean)
       .join(" · "),
     status: [isBatch ? `${request.quantity} requests` : "New request", "ochre"],
@@ -79,7 +79,7 @@ export const sendAdminFreightRequestNotification = async (request: {
       details([
         ["Commodity", escapeHtml(titleCase(request.commodity))],
         [`Cargo weight${each}`, `${request.cargoWeight.toLocaleString()} kg`],
-        [`Proposed price${each}`, formatMoney(request.proposedPrice), { mono: true }],
+        [`Agreed commission${each}`, formatMoney(request.agreedCommission), { mono: true }],
       ]) +
       button(isBatch ? "Review batch" : "Review request", dashboardLink),
   });
@@ -100,6 +100,7 @@ export type FreightEmailDetails = RouteInfo & {
   containerQuantity?: number;
   proposedPrice?: number;
   adminCounterPrice?: number;
+  agreedCommission?: number;
 };
 
 export const sendCustomerAcceptedNotification = async (
@@ -120,10 +121,17 @@ export const sendCustomerAcceptedNotification = async (
       status: ["Accepted", "green"],
       heading: "Your request is accepted",
       body:
-        paragraph(`${greeting(fullname)} your booking number is ${mono(bookingNo)}. We'll send your invoice next.`) +
+        paragraph(
+          `${greeting(fullname)} your booking number is ${mono(bookingNo)}. ${
+            typeof request.agreedCommission === "number"
+              ? "We'll send your commission invoice when your shipment sails."
+              : "We'll send your invoice next."
+          }`,
+        ) +
         route(request, [
           ["Containers", containersLabel(request.containerSize, request.containerQuantity)],
           ["Agreed price", formatMoney(agreedPrice)],
+          ["Agreed commission", formatMoney(request.agreedCommission)],
         ]) +
         button("View booking", `${APP_URL}/app/customer/bookings`),
     }),

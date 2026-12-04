@@ -56,7 +56,7 @@ export const sendMonthlyReport = async (target: moment.Moment = moment()) => {
     .populate("customer", "fullname")
     .populate(
       "freightRequest",
-      "originPort destinationPort containerSize containerQuantity adminCounterPrice proposedPrice",
+      "originPort destinationPort containerSize containerQuantity agreedCommission",
     );
 
   // ── Build report rows ──
@@ -75,7 +75,7 @@ export const sendMonthlyReport = async (target: moment.Moment = moment()) => {
       sailingDate: booking.sailingDate!,
       containerSize: request?.containerSize ?? "N/A",
       containerQuantity: request?.containerQuantity ?? 0,
-      freightCost: request?.adminCounterPrice ?? request?.proposedPrice ?? 0,
+      freightCost: request?.agreedCommission ?? 0,
     };
   });
 

@@ -49,7 +49,12 @@ const freightRequestSchema = new Schema<IFreightRequest>(
     },
     cargoWeight: { type: Number, required: true, min: 0 },
     cargoReadyDate: { type: Date, required: true },
-    proposedPrice: { type: Number, required: true, min: 0 },
+    // No longer asked for on the request form; kept for older requests and
+    // counter offers.
+    proposedPrice: { type: Number, min: 0 },
+    // Commission agreed with Freightafford for this destination, in USD for
+    // the whole shipment. Required on new requests; older ones don't have it.
+    agreedCommission: { type: Number, min: 0 },
     notes: { type: String, trim: true },
     adminCounterPrice: { type: Number, min: 0 },
     counterReason: { type: String, trim: true },
